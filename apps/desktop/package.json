@@ -1,0 +1,31 @@
+{
+  "name": "@videoforge/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@tauri-apps/api": "^2.4.0",
+    "@tauri-apps/plugin-dialog": "^2.2.0",
+    "@videoforge/media-engine": "workspace:*",
+    "@videoforge/project-schema": "workspace:*",
+    "@videoforge/shared": "workspace:*",
+    "pinia": "^4.1.0",
+    "vue": "^3.5.45"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@tauri-apps/cli": "^2.4.0",
+    "@vitejs/plugin-vue": "^6.0.10",
+    "@vue/test-utils": "^2.5.1",
+    "happy-dom": "^21.0.4",
+    "tailwindcss": "^4.3.5",
+    "vite": "7.3.8",
+    "vue-tsc": "^3.3.14"
+  },
+  "scripts": {
+    "dev": "vite --port 1420 --strictPort",
+    "build": "vite build",
+    "typecheck": "vue-tsc --noEmit",
+    "tauri": "tauri"
+  }
+}

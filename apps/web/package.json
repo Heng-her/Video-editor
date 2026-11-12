@@ -1,0 +1,15 @@
+{
+  "name": "@videoforge/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@videoforge/media-engine": "workspace:*",
+    "@videoforge/project-schema": "workspace:*",
+    "@videoforge/shared": "workspace:*"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}
+
