@@ -1,6 +1,12 @@
 import {
+  AudioDenoiseExportRequestSchema,
+  AudioDenoisePreviewRequestSchema,
   ProxyRequestSchema,
   ThumbnailRequestSchema,
+  type AudioDenoiseExportRequest,
+  type AudioDenoisePreviewRequest,
+  type AudioDenoisePreviewResult,
+  type ExportVerificationResult,
   type FFmpegCapabilities,
   type JobProgressEvent,
   type MediaProbeResult,
@@ -14,8 +20,10 @@ import { createAppError, err, type JobId, type Result } from '@videoforge/shared
 import {
   cancelMediaTask,
   checkFFmpegCapabilities,
+  exportNoiseReducedMedia,
   generateProxy as invokeGenerateProxy,
   generateThumbnail as invokeGenerateThumbnail,
+  previewNoiseReduction,
   probeMediaFile,
 } from '../ipc/tauri-commands.js';
 
@@ -56,6 +64,38 @@ export class TauriMediaProcessor implements MediaProcessor {
       );
     }
     return invokeGenerateProxy(validated.data, onProgress);
+  }
+
+  async denoiseAudioPreview(
+    request: AudioDenoisePreviewRequest,
+    onProgress?: (event: JobProgressEvent) => void,
+  ): Promise<Result<AudioDenoisePreviewResult>> {
+    const validated = AudioDenoisePreviewRequestSchema.safeParse(request);
+    if (!validated.success) {
+      return err(
+        createAppError('VALIDATION_ERROR', 'Invalid audio denoise preview request parameters.', {
+          userMessage: 'Audio noise reduction preview request failed validation.',
+          recoverable: true,
+        }),
+      );
+    }
+    return previewNoiseReduction(validated.data, onProgress);
+  }
+
+  async exportDenoisedMedia(
+    request: AudioDenoiseExportRequest,
+    onProgress?: (event: JobProgressEvent) => void,
+  ): Promise<Result<ExportVerificationResult>> {
+    const validated = AudioDenoiseExportRequestSchema.safeParse(request);
+    if (!validated.success) {
+      return err(
+        createAppError('VALIDATION_ERROR', 'Invalid denoised export request parameters.', {
+          userMessage: 'Clean audio export request failed validation.',
+          recoverable: true,
+        }),
+      );
+    }
+    return exportNoiseReducedMedia(validated.data, onProgress);
   }
 
   async cancelTask(jobId: JobId): Promise<Result<void>> {

@@ -50,6 +50,45 @@ const store = useEditorWorkspaceStore();
       >
         {{ store.isImporting ? 'Importing...' : '+ Import Media' }}
       </button>
+
+      <button
+        type="button"
+        class="rounded-md border border-sky-700/70 bg-sky-950/60 px-2.5 py-1 text-xs font-medium text-sky-200 transition hover:border-sky-500 hover:bg-sky-900/60"
+        title="Open Khmer Typography Prototype Lab (Noto Sans Khmer + libass)"
+        @click="store.openKhmerLab(true)"
+      >
+        ក ខ Khmer Lab
+      </button>
+
+      <button
+        type="button"
+        class="rounded-md border border-violet-700/70 bg-violet-950/60 px-2.5 py-1 text-xs font-medium text-violet-200 transition hover:border-violet-500 hover:bg-violet-900/60 disabled:opacity-40"
+        :disabled="(store.activeProject?.assets.length ?? 0) === 0"
+        title="Convert video or audio speech to Khmer / English subtitles and text"
+        @click="store.openSubtitleDialog()"
+      >
+        Auto Subtitles
+      </button>
+
+      <button
+        type="button"
+        class="rounded-md border border-teal-700/70 bg-teal-950/60 px-2.5 py-1 text-xs font-medium text-teal-200 transition hover:border-teal-500 hover:bg-teal-900/60 disabled:opacity-40"
+        :disabled="!store.isFfmpegReady || (store.activeProject?.assets.length ?? 0) === 0"
+        title="Remove background noise (RNNoise AI, DeepFilterNet3, FFmpeg FFT) with A/B preview"
+        @click="store.openAudioStudio()"
+      >
+        Noise Studio
+      </button>
+
+      <button
+        type="button"
+        class="rounded-md border border-emerald-700/70 bg-emerald-950/60 px-3 py-1 text-xs font-medium text-emerald-200 transition hover:border-emerald-500 hover:bg-emerald-900/60 disabled:opacity-40"
+        :disabled="!store.isFfmpegReady || (store.activeProject?.assets.length ?? 0) === 0"
+        title="Export video or convert video to audio (Ctrl+E)"
+        @click="store.openExportDialog()"
+      >
+        Export / Audio
+      </button>
     </div>
 
     <div class="flex items-center gap-2 text-xs">

@@ -1,3 +1,4 @@
+pub mod ai;
 pub mod commands;
 pub mod error;
 pub mod ffmpeg;
@@ -45,6 +46,15 @@ pub fn run() {
             commands::load_recovery_json,
             commands::clear_recovery,
             commands::delete_project,
+            commands::render_khmer_prototype_frame,
+            commands::export_khmer_prototype_clip,
+            commands::start_export,
+            commands::verify_export_output,
+            commands::check_ai_capabilities,
+            commands::generate_subtitles,
+            commands::save_subtitle_text_file,
+            commands::preview_noise_reduction,
+            commands::export_noise_reduced_media,
         ])
         .run(tauri::generate_context!())
         .expect("error while running VideoForge AI desktop application");

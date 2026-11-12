@@ -29,6 +29,25 @@ impl KhmerTextAlignment {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubtitleCuePayload {
+    pub id: String,
+    pub start_ms: u64,
+    pub end_ms: u64,
+    pub text: String,
+    pub translated_text: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SubtitleDisplayModePayload {
+    #[default]
+    Source,
+    Translated,
+    Bilingual,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KhmerPrototypeRequest {
@@ -104,6 +123,102 @@ fn format_ass_time(ms: u64) -> String {
     format!("{hours}:{mins:02}:{secs:02}.{cs:02}")
 }
 
+/// Generates a UTF-8 timed ASS subtitle script for burning subtitles with `Noto Sans Khmer` + `libass`.
+pub fn build_timed_khmer_ass_script(
+    cues: &[SubtitleCuePayload],
+    display_mode: SubtitleDisplayModePayload,
+    width: u32,
+    height: u32,
+    trim_in_ms: Option<u64>,
+    trim_duration_ms: Option<u64>,
+) -> Result<String, EngineError> {
+    let clamped_w = width.clamp(320, 4096);
+    let clamped_h = height.clamp(180, 4096);
+    let font_size = ((clamped_h as f64) * 0.048).round().clamp(22.0, 92.0) as u32;
+    let margin_v = ((clamped_h as f64) * 0.06).round().clamp(24.0, 140.0) as u32;
+
+    let trim_start = trim_in_ms.unwrap_or(0);
+    let trim_end = trim_duration_ms.map(|dur| trim_start.saturating_add(dur));
+
+    let mut dialogue_lines = Vec::new();
+    for cue in cues {
+        if cue.end_ms <= cue.start_ms || cue.end_ms <= trim_start {
+            continue;
+        }
+        if let Some(end_cap) = trim_end {
+            if cue.start_ms >= end_cap {
+                continue;
+            }
+        }
+
+        let adj_start = cue.start_ms.saturating_sub(trim_start);
+        let clamped_end_abs = match trim_end {
+            Some(end_cap) => cue.end_ms.min(end_cap),
+            None => cue.end_ms,
+        };
+        let adj_end = clamped_end_abs.saturating_sub(trim_start).max(adj_start + 150);
+
+        let src_text = cue.text.trim();
+        let tr_text = cue.translated_text.as_deref().map(str::trim).unwrap_or("");
+
+        let resolved_text = match display_mode {
+            SubtitleDisplayModePayload::Source => src_text.to_string(),
+            SubtitleDisplayModePayload::Translated => {
+                if tr_text.is_empty() {
+                    src_text.to_string()
+                } else {
+                    tr_text.to_string()
+                }
+            }
+            SubtitleDisplayModePayload::Bilingual => {
+                if !tr_text.is_empty() && !src_text.is_empty() && tr_text != src_text {
+                    format!("{src_text}\n{tr_text}")
+                } else if !src_text.is_empty() {
+                    src_text.to_string()
+                } else {
+                    tr_text.to_string()
+                }
+            }
+        };
+
+        if resolved_text.trim().is_empty() {
+            continue;
+        }
+
+        let start_str = format_ass_time(adj_start);
+        let end_str = format_ass_time(adj_end);
+        let escaped = escape_ass_dialogue_text(&resolved_text);
+        dialogue_lines.push(format!(
+            "Dialogue: 0,{start_str},{end_str},KhmerDefault,,0,0,0,,{escaped}"
+        ));
+    }
+
+    if dialogue_lines.is_empty() {
+        return Err(EngineError::Validation(
+            "No active subtitle cues remain within the exported video range.".into(),
+        ));
+    }
+
+    Ok(format!(
+        "\u{FEFF}[Script Info]\n\
+Title: VideoForge AI Subtitles\n\
+ScriptType: v4.00+\n\
+PlayResX: {clamped_w}\n\
+PlayResY: {clamped_h}\n\
+WrapStyle: 0\n\
+ScaledBorderAndShadow: yes\n\
+\n\
+[V4+ Styles]\n\
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n\
+Style: KhmerDefault,Noto Sans Khmer,{font_size},&H00FFFFFF,&H000000FF,&H0009090B,&H9909090B,0,0,0,0,100,100,0,0,3,6,0,2,48,48,{margin_v},1\n\
+\n\
+[Events]\n\
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n\
+{}\n",
+        dialogue_lines.join("\n")
+    ))
+}
+
 /// Generates a UTF-8 ASS script configured for `Noto Sans Khmer` + `libass` shaping.
 pub fn build_khmer_ass_script(req: &KhmerPrototypeRequest) -> Result<String, EngineError> {
     if req.text.trim().is_empty() {
@@ -122,7 +237,7 @@ pub fn build_khmer_ass_script(req: &KhmerPrototypeRequest) -> Result<String, Eng
 
     let primary_colour = css_hex_to_ass_color(&req.text_color_hex, 0x00)?;
     let (border_style, outline, shadow, back_colour) = if req.box_background {
-        (3u8, 12u32, 0u32, "&H9909090B")
+        (3u8, 7u32, 0u32, "&H9909090B")
     } else {
         (1u8, 3u32, 2u32, "&H80000000")
     };
@@ -157,15 +272,22 @@ Dialogue: 0,0:00:00.00,{end_time},KhmerDefault,,0,0,0,,{fade_tag}{escaped_text}\
     ))
 }
 
-/// Formats a filesystem path safely for single-quoted FFmpeg `ass` filter arguments on all OSes.
+/// Formats a filesystem path safely for single-quoted FFmpeg `ass` filter options on all OSes.
 pub fn escape_ffmpeg_filter_path(path: &Path) -> String {
     let clean = strip_verbatim_prefix(path);
     let forward = clean.to_string_lossy().replace('\\', "/");
-    // Inside FFmpeg single-quoted filter option values `'...'`, escape single quotes `'` -> `'\''`.
-    forward.replace('\'', r"'\''")
+    let mut escaped = String::with_capacity(forward.len() + 8);
+    for ch in forward.chars() {
+        match ch {
+            ':' => escaped.push_str(r"\:"),
+            '\'' => escaped.push_str(r"'\''"),
+            other => escaped.push(other),
+        }
+    }
+    escaped
 }
 
-fn build_libass_video_filter(ass_path: &Path, fonts_dir: &Path) -> String {
+pub fn build_libass_video_filter(ass_path: &Path, fonts_dir: &Path) -> String {
     let ass_escaped = escape_ffmpeg_filter_path(ass_path);
     let fonts_escaped = escape_ffmpeg_filter_path(fonts_dir);
     format!("ass=filename='{ass_escaped}':fontsdir='{fonts_escaped}'")
@@ -222,6 +344,8 @@ pub async fn render_khmer_prototype_frame(
         "-vf",
         &vf,
         "-frames:v",
+        "1",
+        "-update",
         "1",
         "-y",
     ])
@@ -464,6 +588,36 @@ mod tests {
         assert!(mp4_res.file_size_bytes > 1000);
         assert!(mp4_out.is_file());
         assert_eq!(stages.last(), Some(&ProgressStage::Completed));
+
+        let timed_cues = vec![
+            SubtitleCuePayload {
+                id: "cue_1".into(),
+                start_ms: 0,
+                end_ms: 1200,
+                text: "សួស្តីអ្នកទាំងអស់គ្នា".into(),
+                translated_text: Some("Hello everyone".into()),
+            },
+            SubtitleCuePayload {
+                id: "cue_2".into(),
+                start_ms: 1500,
+                end_ms: 3000,
+                text: "VideoForge AI".into(),
+                translated_text: Some("កម្មវិធីកាត់តវីដេអូ".into()),
+            },
+        ];
+        let timed_ass = build_timed_khmer_ass_script(
+            &timed_cues,
+            SubtitleDisplayModePayload::Bilingual,
+            1920,
+            1080,
+            Some(500),
+            Some(2000),
+        )
+        .expect("timed ASS builds cleanly");
+        assert!(timed_ass.contains("Noto Sans Khmer"));
+        assert!(timed_ass.contains(r"សួស្តីអ្នកទាំងអស់គ្នា\NHello everyone"));
+        assert!(timed_ass.contains("0:00:00.00,0:00:00.70"));
+        assert!(timed_ass.contains("0:00:01.00,0:00:02.00"));
 
         std::fs::remove_dir_all(&work_dir).ok();
     }

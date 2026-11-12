@@ -1,9 +1,19 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import {
   ProjectSummarySchema,
+  parseAICapabilities,
+  parseAudioDenoisePreviewResult,
+  parseExportVerificationResult,
   parseFFmpegCapabilities,
   parseJobProgressEvent,
   parseMediaProbeResult,
+  parseSubtitleGenerationResult,
+  type AICapabilities,
+  type AudioDenoiseExportRequest,
+  type AudioDenoisePreviewRequest,
+  type AudioDenoisePreviewResult,
+  type ExportJobRequest,
+  type ExportVerificationResult,
   type FFmpegCapabilities,
   type FileStats,
   type JobProgressEvent,
@@ -11,6 +21,8 @@ import {
   type ProjectSummary,
   type ProxyRequest,
   type ProxyResult,
+  type SubtitleGenerationRequest,
+  type SubtitleGenerationResult,
   type ThumbnailRequest,
   type ThumbnailResult,
 } from '@videoforge/media-engine';
@@ -29,6 +41,33 @@ export interface MediaCacheDirs {
   readonly rootDir: string;
   readonly thumbnailsDir: string;
   readonly proxiesDir: string;
+  readonly audioCleanDir?: string;
+}
+
+export interface KhmerPrototypePayload {
+  readonly text: string;
+  readonly fontSize: number;
+  readonly bold: boolean;
+  readonly textColorHex: string;
+  readonly boxBackground: boolean;
+  readonly alignment: 'top' | 'center' | 'bottom';
+  readonly marginV: number;
+  readonly fadeInMs: number;
+  readonly fadeOutMs: number;
+  readonly width: number;
+  readonly height: number;
+  readonly outputPath: string;
+  readonly durationMs?: number;
+  readonly captureAtMs?: number;
+}
+
+export interface KhmerPrototypeResult {
+  readonly outputPath: string;
+  readonly width: number;
+  readonly height: number;
+  readonly fileSizeBytes: number;
+  readonly fontDirUsed: string;
+  readonly assScript: string;
 }
 
 function isAppErrorLike(value: unknown): value is AppError {
@@ -108,11 +147,7 @@ export async function generateThumbnail(
   });
 }
 
-/** Transcodes a lightweight seekable preview proxy inside the managed cache directory. */
-export async function generateProxy(
-  request: ProxyRequest,
-  onProgress?: (event: JobProgressEvent) => void,
-): Promise<Result<ProxyResult>> {
+function createProgressChannel(onProgress?: (event: JobProgressEvent) => void): Channel<unknown> {
   const channel = new Channel<unknown>();
   if (onProgress) {
     channel.onmessage = (payload) => {
@@ -122,6 +157,15 @@ export async function generateProxy(
       }
     };
   }
+  return channel;
+}
+
+/** Transcodes a lightweight seekable preview proxy inside the managed cache directory. */
+export async function generateProxy(
+  request: ProxyRequest,
+  onProgress?: (event: JobProgressEvent) => void,
+): Promise<Result<ProxyResult>> {
+  const channel = createProgressChannel(onProgress);
 
   return invokeTyped<ProxyResult>('generate_proxy', {
     jobId: request.jobId,
@@ -194,4 +238,113 @@ export async function clearProjectRecovery(projectId: ProjectId): Promise<Result
 /** Deletes a saved project and any matching autosave recovery file. */
 export async function deleteProjectStorage(projectId: ProjectId): Promise<Result<void>> {
   return invokeTyped<void>('delete_project', { projectId });
+}
+
+/** Renders a Khmer text PNG frame via Rust FFmpeg + libass + Noto Sans Khmer into cache. */
+export async function renderKhmerPrototypeFrame(
+  request: KhmerPrototypePayload,
+): Promise<Result<KhmerPrototypeResult>> {
+  return invokeTyped<KhmerPrototypeResult>('render_khmer_prototype_frame', { request });
+}
+
+/** Exports a short H.264 MP4 clip with burned-in Khmer ASS subtitles via FFmpeg libass. */
+export async function exportKhmerPrototypeClip(
+  jobId: JobId,
+  request: KhmerPrototypePayload,
+  onProgress?: (event: JobProgressEvent) => void,
+): Promise<Result<KhmerPrototypeResult>> {
+  const channel = createProgressChannel(onProgress);
+
+  return invokeTyped<KhmerPrototypeResult>('export_khmer_prototype_clip', {
+    jobId,
+    request,
+    onEvent: channel,
+  });
+}
+
+/** Starts a verified baseline video export or video-to-audio conversion via Rust FFmpeg. */
+export async function startExportJob(
+  request: ExportJobRequest,
+  onProgress: (event: JobProgressEvent) => void,
+): Promise<Result<ExportVerificationResult>> {
+  const channel = createProgressChannel(onProgress);
+  const raw = await invokeTyped<unknown>('start_export', {
+    request,
+    onEvent: channel,
+  });
+  if (!raw.ok) return raw;
+  return parseExportVerificationResult(raw.value);
+}
+
+/** Verifies an authorized exported file using Rust FFprobe stream & duration inspection. */
+export async function verifyExportFile(
+  outputPath: string,
+  expectedDurationMs?: number,
+): Promise<Result<ExportVerificationResult>> {
+  const raw = await invokeTyped<unknown>('verify_export_output', {
+    outputPath,
+    expectedDurationMs,
+  });
+  if (!raw.ok) return raw;
+  return parseExportVerificationResult(raw.value);
+}
+
+/** Checks Python AI subtitle engine availability, offline translation support, and CUDA. */
+export async function checkAICapabilities(): Promise<Result<AICapabilities>> {
+  const raw = await invokeTyped<unknown>('check_ai_capabilities');
+  if (!raw.ok) return raw;
+  return parseAICapabilities(raw.value);
+}
+
+/** Runs non-destructive speech-to-text & optional Khmer/English translation via Python Whisper. */
+export async function generateSubtitlesJob(
+  request: SubtitleGenerationRequest,
+  onProgress: (event: JobProgressEvent) => void,
+): Promise<Result<SubtitleGenerationResult>> {
+  const channel = createProgressChannel(onProgress);
+  const raw = await invokeTyped<unknown>('generate_subtitles', {
+    request,
+    onEvent: channel,
+  });
+  if (!raw.ok) return raw;
+  return parseSubtitleGenerationResult(raw.value);
+}
+
+/** Atomically writes a generated `.srt` or `.txt` subtitle document to a user-selected path. */
+export async function saveSubtitleTextFile(
+  outputPath: string,
+  content: string,
+): Promise<Result<string>> {
+  return invokeTyped<string>('save_subtitle_text_file', {
+    outputPath,
+    content,
+  });
+}
+
+/** Generates a cached denoised WAV preview via RNNoise, DeepFilterNet3, or FFmpeg FFT. */
+export async function previewNoiseReduction(
+  request: AudioDenoisePreviewRequest,
+  onProgress?: (event: JobProgressEvent) => void,
+): Promise<Result<AudioDenoisePreviewResult>> {
+  const channel = createProgressChannel(onProgress);
+  const raw = await invokeTyped<unknown>('preview_noise_reduction', {
+    request,
+    onEvent: channel,
+  });
+  if (!raw.ok) return raw;
+  return parseAudioDenoisePreviewResult(raw.value);
+}
+
+/** Exports a standalone clean audio or video file with denoised audio, leaving source untouched. */
+export async function exportNoiseReducedMedia(
+  request: AudioDenoiseExportRequest,
+  onProgress?: (event: JobProgressEvent) => void,
+): Promise<Result<ExportVerificationResult>> {
+  const channel = createProgressChannel(onProgress);
+  const raw = await invokeTyped<unknown>('export_noise_reduced_media', {
+    request,
+    onEvent: channel,
+  });
+  if (!raw.ok) return raw;
+  return parseExportVerificationResult(raw.value);
 }

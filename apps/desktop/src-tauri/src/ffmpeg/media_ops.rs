@@ -5,7 +5,7 @@ use serde::Serialize;
 use tokio::process::Command;
 
 use crate::error::EngineError;
-use crate::ffmpeg::configure_hidden_command;
+use crate::ffmpeg::{configure_hidden_command, is_non_empty_file, to_even_dimension};
 use crate::ffmpeg::discovery::BinaryPaths;
 use crate::ffmpeg::probe::run_ffprobe;
 use crate::ffmpeg::runner::{run_ffmpeg_job, JobProgressEvent, JobRegistry, JobTempDir, ProgressStage};
@@ -25,15 +25,6 @@ pub struct ProxyResult {
     pub width: u32,
     pub height: u32,
     pub codec: String,
-}
-
-fn to_even_dimension(value: f64) -> u32 {
-    let rounded = value.round().max(2.0) as u32;
-    if rounded % 2 == 0 {
-        rounded
-    } else {
-        rounded + 1
-    }
 }
 
 /// Computes aspect-preserving even thumbnail dimensions without upscaling smaller sources.
@@ -298,13 +289,6 @@ fn make_staging_proxy_path(output_path: &Path, job_id: &str) -> PathBuf {
         .and_then(|s| s.to_str())
         .unwrap_or("proxy");
     parent.join(format!("{stem}.{job_id}.part.mp4"))
-}
-
-async fn is_non_empty_file(path: &Path) -> bool {
-    tokio::fs::metadata(path)
-        .await
-        .map(|meta| meta.is_file() && meta.len() > 0)
-        .unwrap_or(false)
 }
 
 #[cfg(test)]

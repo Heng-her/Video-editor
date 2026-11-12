@@ -27,13 +27,19 @@ const store = useEditorWorkspaceStore();
     <div class="flex h-7 items-center justify-between px-4 text-[11px] text-zinc-400">
       <span class="truncate">{{ store.statusMessage }}</span>
       <div class="flex shrink-0 items-center gap-4">
+        <span v-if="store.isGeneratingSubtitles" class="text-sky-400">
+          AI Subtitles: {{ Math.round(store.subtitleProgress?.percent ?? 0) }}%
+        </span>
+        <span v-if="store.isExporting" class="text-emerald-400">
+          Exporting: {{ Math.round(store.exportProgress?.percent ?? 0) }}%
+        </span>
         <span v-if="store.activeProxyJobCount > 0" class="text-indigo-400">
           Active proxy jobs: {{ store.activeProxyJobCount }}
         </span>
         <span v-if="store.lastSavedAtIso">
           Last saved: {{ new Date(store.lastSavedAtIso).toLocaleTimeString() }}
         </span>
-        <span>Phase 1 · Task 1.5 Workspace</span>
+        <span>Phase 1 · Task 1.7 Foundation Complete</span>
       </div>
     </div>
   </footer>

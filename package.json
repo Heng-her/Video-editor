@@ -12,7 +12,10 @@
     "typecheck": "pnpm -r --workspace-concurrency=4 typecheck",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "dev": "pnpm run dev --parallel",
+    "build": "pnpm run build --parallel",
+    "start": "pnpm run start --parallel"
   },
   "devDependencies": {
     "@eslint/js": "^9.22.0",

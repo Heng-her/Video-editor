@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted } from 'vue';
 import AssetInspectorPanel from './components/AssetInspectorPanel.vue';
+import AudioNoiseStudioDialog from './components/AudioNoiseStudioDialog.vue';
+import ExportDialog from './components/ExportDialog.vue';
+import KhmerPrototypeDialog from './components/KhmerPrototypeDialog.vue';
 import MediaLibraryPanel from './components/MediaLibraryPanel.vue';
 import ProjectHubDialog from './components/ProjectHubDialog.vue';
 import StatusFooter from './components/StatusFooter.vue';
+import SubtitleGeneratorDialog from './components/SubtitleGeneratorDialog.vue';
 import TopToolbar from './components/TopToolbar.vue';
 import VideoPreviewPanel from './components/VideoPreviewPanel.vue';
 import { useEditorWorkspaceStore } from './stores/editor-workspace.js';
@@ -24,6 +28,11 @@ function handleKeydown(event: KeyboardEvent): void {
   } else if (key === 'p') {
     event.preventDefault();
     store.openProjectHub(true);
+  } else if (key === 'e') {
+    event.preventDefault();
+    if (store.isFfmpegReady && (store.activeProject?.assets.length ?? 0) > 0) {
+      store.openExportDialog();
+    }
   }
 }
 
@@ -75,6 +84,10 @@ onUnmounted(() => {
 
     <StatusFooter />
     <ProjectHubDialog />
+    <KhmerPrototypeDialog />
+    <SubtitleGeneratorDialog />
+    <AudioNoiseStudioDialog />
+    <ExportDialog />
   </div>
 </template>
 

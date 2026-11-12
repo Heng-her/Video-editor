@@ -13,6 +13,7 @@ pub enum AppErrorCode {
     UnsupportedFormat,
     FfmpegNotAvailable,
     FfmpegExecutionFailed,
+    AiExecutionFailed,
     JobCancelled,
     ExportVerificationFailed,
     StorageError,
@@ -43,6 +44,9 @@ pub enum EngineError {
 
     #[error("ffmpeg execution failed: {0}")]
     FfmpegExecutionFailed(String),
+
+    #[error("ai execution failed: {0}")]
+    AiExecutionFailed(String),
 
     #[error("job cancelled: {0}")]
     JobCancelled(String),
@@ -112,6 +116,12 @@ impl From<EngineError> for AppErrorPayload {
             EngineError::FfmpegExecutionFailed(msg) => Self {
                 code: AppErrorCode::FfmpegExecutionFailed,
                 user_message: "Media processing failed while running FFmpeg.".into(),
+                message: msg,
+                recoverable: true,
+            },
+            EngineError::AiExecutionFailed(msg) => Self {
+                code: AppErrorCode::AiExecutionFailed,
+                user_message: msg.clone(),
                 message: msg,
                 recoverable: true,
             },

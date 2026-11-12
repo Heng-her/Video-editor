@@ -243,8 +243,9 @@ pub fn strip_verbatim_prefix(path: &Path) -> PathBuf {
 fn paths_match_platform(a: &Path, b: &Path) -> bool {
     #[cfg(windows)]
     {
-        a.to_string_lossy()
-            .eq_ignore_ascii_case(&b.to_string_lossy())
+        let norm_a = a.to_string_lossy().replace('/', "\\");
+        let norm_b = b.to_string_lossy().replace('/', "\\");
+        norm_a.eq_ignore_ascii_case(&norm_b)
     }
     #[cfg(not(windows))]
     {

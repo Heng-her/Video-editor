@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { createDefaultExportSettings, ExportSettingsSchema } from './export.js';
 import { MediaAssetSchema } from './media.js';
 import { isoDatetimeSchema, projectIdSchema } from './schemas.js';
+import { AssetSubtitleSetSchema } from './subtitle.js';
 import { TimelineSchema } from './timeline.js';
 
 export const PROJECT_SCHEMA_VERSION = 1 as const;
@@ -26,6 +27,7 @@ export const ProjectDocumentSchema = z
     assets: z.array(MediaAssetSchema),
     timeline: TimelineSchema,
     exportSettings: ExportSettingsSchema,
+    subtitlesByAsset: z.record(z.string(), AssetSubtitleSetSchema).optional(),
   })
   .superRefine((project, ctx) => {
     const assetIds = new Set<string>();

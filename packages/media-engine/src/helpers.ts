@@ -1,5 +1,19 @@
-import type { ExportSettings, MediaAsset, ResolutionPreset } from '@videoforge/project-schema';
+import {
+  AudioExportFormatSchema,
+  type AudioExportFormat,
+  type ExportContainerFormat,
+  type ExportSettings,
+  type MediaAsset,
+  type ResolutionPreset,
+} from '@videoforge/project-schema';
 import { createAppError, type AppError } from '@videoforge/shared';
+
+const AUDIO_EXPORT_FORMAT_SET: ReadonlySet<string> = new Set(AudioExportFormatSchema.options);
+
+/** Returns true when the export format produces an audio-only file (MP3/WAV/AAC/FLAC/M4A). */
+export function isAudioExportFormat(format: ExportContainerFormat): format is AudioExportFormat {
+  return AUDIO_EXPORT_FORMAT_SET.has(format);
+}
 
 const PRESET_SHORT_SIDE_PX: Readonly<Record<Exclude<ResolutionPreset, 'source' | 'custom'>, number>> = {
   '720p': 720,

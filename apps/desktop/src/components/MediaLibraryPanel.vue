@@ -141,17 +141,49 @@ async function confirmRemoveAsset(assetId: AssetId): Promise<void> {
         </div>
 
         <div class="mt-2 flex items-center justify-between gap-2 border-t border-zinc-800/80 pt-2" @click.stop>
-          <button
-            v-if="asset.kind === 'video' && !asset.proxy && asset.status === 'ready'"
-            type="button"
-            class="rounded border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-[11px] font-medium text-zinc-200 hover:border-indigo-500 hover:text-indigo-200"
-            @click="store.generateProxyForAsset(asset.id)"
-          >
-            Create Proxy
-          </button>
-          <span v-else class="text-[11px] text-zinc-500">
-            {{ asset.proxy ? '720p H.264 Proxy' : asset.kind.toUpperCase() }}
-          </span>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button
+              v-if="asset.kind === 'video' && !asset.proxy && asset.status === 'ready'"
+              type="button"
+              class="rounded border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-[11px] font-medium text-zinc-200 hover:border-indigo-500 hover:text-indigo-200"
+              @click="store.generateProxyForAsset(asset.id)"
+            >
+              Create Proxy
+            </button>
+            <button
+              v-if="asset.audio && asset.status === 'ready'"
+              type="button"
+              class="rounded border border-emerald-800/70 bg-emerald-950/50 px-2 py-0.5 text-[11px] font-medium text-emerald-200 hover:border-emerald-500 hover:bg-emerald-900/60"
+              title="Extract or convert audio to MP3, WAV, AAC, FLAC, or M4A"
+              @click="store.openExportDialog({ mode: 'audio', assetId: asset.id })"
+            >
+              To Audio
+            </button>
+            <button
+              v-if="asset.audio && asset.status === 'ready'"
+              type="button"
+              class="rounded border border-sky-800/70 bg-sky-950/50 px-2 py-0.5 text-[11px] font-medium text-sky-200 hover:border-sky-500 hover:bg-sky-900/60"
+              title="Convert speech to Khmer or English subtitles and text"
+              @click="store.openSubtitleDialog(asset.id)"
+            >
+              {{ store.getAssetSubtitles(asset.id)?.cues.length ? `Subtitles (${store.getAssetSubtitles(asset.id)?.cues.length})` : 'To Text / Sub' }}
+            </button>
+            <button
+              v-if="asset.audio && asset.status === 'ready'"
+              type="button"
+              class="rounded border border-teal-800/70 bg-teal-950/50 px-2 py-0.5 text-[11px] font-medium text-teal-200 hover:border-teal-500 hover:bg-teal-900/60"
+              title="Remove background noise, wind rumble, or hum and compare Original vs Clean"
+              @click="store.openAudioStudio(asset.id)"
+            >
+              {{ store.getCleanedPreview(asset.id) ? 'Cleaned A/B' : 'Clean Audio' }}
+            </button>
+            <span
+              v-if="!(asset.kind === 'video' && !asset.proxy && asset.status === 'ready') && !(asset.audio && asset.status === 'ready')"
+              class="text-[11px] text-zinc-500"
+            >
+              {{ asset.proxy ? '720p H.264 Proxy' : asset.kind.toUpperCase() }}
+            </span>
+          </div>
 
           <div v-if="pendingDeleteId === asset.id" class="flex items-center gap-1.5">
             <button

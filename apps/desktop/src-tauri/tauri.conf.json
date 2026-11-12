@@ -39,6 +39,7 @@
     ],
     "resources": {
       "../resources/fonts/*.ttf": "fonts/",
+      "../resources/models/*.rnnn": "models/",
       "../resources/licenses/*": "licenses/"
     }
   }

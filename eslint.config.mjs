@@ -31,6 +31,8 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/dist/**',
       '**/coverage/**',
+      '**/.venv/**',
+      '**/__pycache__/**',
       'apps/desktop/src-tauri/target/**',
     ],
   },

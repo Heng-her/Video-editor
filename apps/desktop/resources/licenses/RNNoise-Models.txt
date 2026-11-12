@@ -1,0 +1,11 @@
+VideoForge AI Audio Noise Reduction Model Licenses & Attributions
+
+1. RNNoise Voice Weight Matrix (`bd.rnnn`)
+- Origin: Gregor Richards (`GregorR/rnnoise-models`, `beguiling-drafter-2018-08-30`) via FFmpeg `arnndn-models`.
+- Upstream Architecture: Xiph.org / Jean-Marc Valin RNNoise (`https://github.com/xiph/rnnoise`), BSD-3-Clause License.
+- Author statement (`GregorR/rnnoise-models/README.md`): With the exception of the training tools/scripts, the generated neural network weight matrix output (`bd.rnnn`) is uncopyrightable statistical weight data.
+
+2. DeepFilterNet3 ONNX Runtime Assets (Downloaded on demand to local cache)
+- Upstream Project: `https://github.com/Rikorose/DeepFilterNet` (Dual-licensed MIT / Apache-2.0).
+- ONNX Streaming Export: `wuxuedaifu/deepfilter-stream` (`model-dfn3-512-v1`, MIT License).
+

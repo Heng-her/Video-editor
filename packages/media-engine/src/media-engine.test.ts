@@ -7,11 +7,21 @@ import {
 import { ok, toAssetId, toJobId, toProjectId } from '@videoforge/shared';
 import { describe, expect, it } from 'vitest';
 import {
+  AudioDenoiseOptionsSchema,
+  buildPlainTextDocument,
+  buildSrtDocument,
   evaluateExportResolution,
+  findActiveSubtitleCue,
+  isAudioExportFormat,
   mapFFmpegStderrToAppError,
+  parseAICapabilities,
+  parseAudioDenoisePreviewResult,
+  parseExportVerificationResult,
   parseFFmpegCapabilities,
   parseJobProgressEvent,
   parseMediaProbeResult,
+  parseSubtitleGenerationResult,
+  resolveCueDisplayText,
   resolvePreviewSource,
   type FileSystemProvider,
   type MediaProcessor,
@@ -197,6 +207,7 @@ describe('PlatformServices interface contract', () => {
           availableVideoEncoders: ['libx264'],
           hasLibass: true,
           hasKhmerFontSupport: true,
+          hasRnnoiseModel: true,
           issues: [],
         });
       },
@@ -308,6 +319,123 @@ describe('PlatformServices interface contract', () => {
     );
     expect(exportRes.ok).toBe(true);
     expect(toAssetId('a1')).toBe('a1');
+
+    expect(isAudioExportFormat('mp3')).toBe(true);
+    expect(isAudioExportFormat('wav')).toBe(true);
+    expect(isAudioExportFormat('m4a')).toBe(true);
+    expect(isAudioExportFormat('mp4')).toBe(false);
+
+    const verifiedPayload = parseExportVerificationResult({
+      outputPath: 'D:\\Exports\\out.mp3',
+      fileSizeBytes: 128_000,
+      durationMs: 4_000,
+      encoderUsed: 'libmp3lame',
+      usedHardwareFallback: false,
+      verified: true,
+    });
+    expect(verifiedPayload.ok).toBe(true);
+
+    const invalidPayload = parseExportVerificationResult({
+      outputPath: 'D:\\Exports\\out.mp3',
+      fileSizeBytes: 0,
+      durationMs: 4_000,
+      encoderUsed: 'libmp3lame',
+      usedHardwareFallback: false,
+      verified: false,
+    });
+    expect(invalidPayload.ok).toBe(false);
+  });
+
+  it('validates AI subtitle contracts and formats Khmer/English SRT, TXT, and active cues', () => {
+    const aiCaps = parseAICapabilities({
+      pythonAvailable: true,
+      pythonVersion: '3.13.7',
+      fasterWhisperAvailable: true,
+      offlineTranslationAvailable: true,
+      cudaAvailable: false,
+      modelCacheDir: 'C:\\Users\\demo\\.cache\\videoforge-ai',
+      cachedModels: ['nllb-200-distilled-600M-ct2-int8'],
+      issues: [],
+    });
+    expect(aiCaps.ok).toBe(true);
+
+    const parsedSub = parseSubtitleGenerationResult({
+      detectedLanguage: 'km',
+      sourceLanguage: 'km',
+      targetLanguage: 'en',
+      modelUsed: 'small',
+      translationProvider: 'offline-nllb',
+      cues: [
+        {
+          id: 'cue_1',
+          startMs: 500,
+          endMs: 2450,
+          text: 'សួស្តីអ្នកទាំងអស់គ្នា',
+          translatedText: 'Hello everyone',
+        },
+        {
+          id: 'cue_2',
+          startMs: 2500,
+          endMs: 4200,
+          text: 'វីដេអូហ្វច អេអាយ',
+          translatedText: 'VideoForge AI',
+        },
+      ],
+      fullText: 'សួស្តីអ្នកទាំងអស់គ្នា\nវីដេអូហ្វច អេអាយ',
+      translatedFullText: 'Hello everyone\nVideoForge AI',
+      warnings: [],
+    });
+    expect(parsedSub.ok).toBe(true);
+    if (!parsedSub.ok) return;
+
+    const srtBilingual = buildSrtDocument(parsedSub.value.cues, 'bilingual');
+    expect(srtBilingual).toContain('00:00:00,500 --> 00:00:02,450');
+    expect(srtBilingual).toContain('សួស្តីអ្នកទាំងអស់គ្នា\nHello everyone');
+
+    const txtTranslated = buildPlainTextDocument(parsedSub.value.cues, 'translated');
+    expect(txtTranslated).toBe('Hello everyone\nVideoForge AI');
+
+    const active = findActiveSubtitleCue(parsedSub.value.cues, 1200);
+    expect(active?.id).toBe('cue_1');
+    expect(active ? resolveCueDisplayText(active, 'bilingual') : '').toContain('Hello everyone');
+    expect(findActiveSubtitleCue(parsedSub.value.cues, 2460)).toBeNull();
+  });
+
+  it('validates audio denoise options and preview result contracts', () => {
+    const parsedOpts = AudioDenoiseOptionsSchema.safeParse({
+      engine: 'deepfilternet',
+      strengthPercent: 80,
+      reduceWindNoise: true,
+      normalizeVolume: true,
+      gainDb: 2.5,
+      preserveSampleRate: true,
+    });
+    expect(parsedOpts.success).toBe(true);
+
+    const invalidGain = AudioDenoiseOptionsSchema.safeParse({
+      engine: 'rnnoise',
+      gainDb: 25,
+    });
+    expect(invalidGain.success).toBe(false);
+
+    const parsedPreview = parseAudioDenoisePreviewResult({
+      outputPath: 'C:\\Cache\\audio-clean\\a1.clean.wav',
+      engineUsed: 'rnnoise',
+      sampleRate: 48000,
+      channels: 2,
+      durationMs: 3500,
+      warnings: [],
+    });
+    expect(parsedPreview.ok).toBe(true);
+
+    const badPathPreview = parseAudioDenoisePreviewResult({
+      outputPath: '../escape.wav',
+      engineUsed: 'rnnoise',
+      sampleRate: 48000,
+      channels: 2,
+      durationMs: 3500,
+    });
+    expect(badPathPreview.ok).toBe(false);
   });
 });
 

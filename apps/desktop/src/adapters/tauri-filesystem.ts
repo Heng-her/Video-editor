@@ -3,7 +3,7 @@ import { open, save } from '@tauri-apps/plugin-dialog';
 import type { FileStats, FileSystemProvider } from '@videoforge/media-engine';
 import type { ExportContainerFormat } from '@videoforge/project-schema';
 import { createAppError, err, ok, sanitizeFileName, type Result } from '@videoforge/shared';
-import { authorizeMediaPaths, checkFileExists, getFileStats } from '../ipc/tauri-commands.js';
+import { authorizeMediaPaths, checkFileExists, getFileStats, saveSubtitleTextFile } from '../ipc/tauri-commands.js';
 
 const IMPORT_MEDIA_EXTENSIONS = [
   'mp4',
@@ -23,6 +23,42 @@ const IMPORT_MEDIA_EXTENSIONS = [
   'jpeg',
   'webp',
 ];
+
+async function openNativeSaveDialog(options: {
+  readonly defaultFileName: string;
+  readonly fallbackStem: string;
+  readonly extension: string;
+  readonly filterLabel: string;
+  readonly userErrorMessage: string;
+}): Promise<Result<string | null>> {
+  try {
+    const safeName = sanitizeFileName(options.defaultFileName, options.fallbackStem);
+    const extLower = `.${options.extension.toLowerCase()}`;
+    const suggested = safeName.toLowerCase().endsWith(extLower)
+      ? safeName
+      : `${safeName}.${options.extension}`;
+
+    const selected = await save({
+      defaultPath: suggested,
+      filters: [
+        {
+          name: options.filterLabel,
+          extensions: [options.extension],
+        },
+      ],
+    });
+
+    return ok(selected);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return err(
+      createAppError('PERMISSION_DENIED', message, {
+        userMessage: options.userErrorMessage,
+        recoverable: true,
+      }),
+    );
+  }
+}
 
 /** Desktop FileSystemProvider backed by Tauri native dialogs and scoped asset URLs. */
 export class TauriFileSystemProvider implements FileSystemProvider {
@@ -64,32 +100,45 @@ export class TauriFileSystemProvider implements FileSystemProvider {
     readonly defaultFileName: string;
     readonly format: ExportContainerFormat;
   }): Promise<Result<string | null>> {
-    try {
-      const safeName = sanitizeFileName(options.defaultFileName, 'export');
-      const suggested = safeName.toLowerCase().endsWith(`.${options.format}`)
-        ? safeName
-        : `${safeName}.${options.format}`;
+    return openNativeSaveDialog({
+      defaultFileName: options.defaultFileName,
+      fallbackStem: 'export',
+      extension: options.format,
+      filterLabel: options.format.toUpperCase(),
+      userErrorMessage: 'Failed to open export destination dialog.',
+    });
+  }
 
-      const selected = await save({
-        defaultPath: suggested,
-        filters: [
-          {
-            name: options.format.toUpperCase(),
-            extensions: [options.format],
-          },
-        ],
-      });
+  async pickTextSavePath(options: {
+    readonly defaultFileName: string;
+    readonly extension: 'srt' | 'txt';
+    readonly filterLabel: string;
+  }): Promise<Result<string | null>> {
+    return openNativeSaveDialog({
+      defaultFileName: options.defaultFileName,
+      fallbackStem: 'subtitles',
+      extension: options.extension,
+      filterLabel: options.filterLabel,
+      userErrorMessage: 'Failed to open subtitle save dialog.',
+    });
+  }
 
-      return ok(selected);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      return err(
-        createAppError('PERMISSION_DENIED', message, {
-          userMessage: 'Failed to open export destination dialog.',
-          recoverable: true,
-        }),
-      );
-    }
+  async pickDenoisedSavePath(options: {
+    readonly defaultFileName: string;
+    readonly extension: string;
+    readonly filterLabel: string;
+  }): Promise<Result<string | null>> {
+    return openNativeSaveDialog({
+      defaultFileName: options.defaultFileName,
+      fallbackStem: 'cleaned_media',
+      extension: options.extension,
+      filterLabel: options.filterLabel,
+      userErrorMessage: 'Failed to open clean media save dialog.',
+    });
+  }
+
+  async writeTextFile(outputPath: string, content: string): Promise<Result<string>> {
+    return saveSubtitleTextFile(outputPath, content);
   }
 
   async exists(path: string): Promise<Result<boolean>> {

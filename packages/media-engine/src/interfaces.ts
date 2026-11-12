@@ -1,6 +1,10 @@
 import type { ExportContainerFormat, ProjectDocument } from '@videoforge/project-schema';
 import type { JobId, ProjectId, Result } from '@videoforge/shared';
 import type {
+  AICapabilities,
+  AudioDenoiseExportRequest,
+  AudioDenoisePreviewRequest,
+  AudioDenoisePreviewResult,
   ExportJobRequest,
   ExportVerificationResult,
   FFmpegCapabilities,
@@ -10,6 +14,8 @@ import type {
   ProjectSummary,
   ProxyRequest,
   ProxyResult,
+  SubtitleGenerationRequest,
+  SubtitleGenerationResult,
   ThumbnailRequest,
   ThumbnailResult,
 } from './contracts.js';
@@ -21,6 +27,17 @@ export interface FileSystemProvider {
     readonly defaultFileName: string;
     readonly format: ExportContainerFormat;
   }): Promise<Result<string | null>>;
+  pickTextSavePath?(options: {
+    readonly defaultFileName: string;
+    readonly extension: 'srt' | 'txt';
+    readonly filterLabel: string;
+  }): Promise<Result<string | null>>;
+  pickDenoisedSavePath?(options: {
+    readonly defaultFileName: string;
+    readonly extension: string;
+    readonly filterLabel: string;
+  }): Promise<Result<string | null>>;
+  writeTextFile?(outputPath: string, content: string): Promise<Result<string>>;
   exists(path: string): Promise<Result<boolean>>;
   getFileStats(path: string): Promise<Result<FileStats>>;
   toPreviewUrl(localPath: string): string;
@@ -35,6 +52,14 @@ export interface MediaProcessor {
     request: ProxyRequest,
     onProgress?: (event: JobProgressEvent) => void,
   ): Promise<Result<ProxyResult>>;
+  denoiseAudioPreview?(
+    request: AudioDenoisePreviewRequest,
+    onProgress?: (event: JobProgressEvent) => void,
+  ): Promise<Result<AudioDenoisePreviewResult>>;
+  exportDenoisedMedia?(
+    request: AudioDenoiseExportRequest,
+    onProgress?: (event: JobProgressEvent) => void,
+  ): Promise<Result<ExportVerificationResult>>;
   cancelTask(jobId: JobId): Promise<Result<void>>;
 }
 
@@ -65,9 +90,15 @@ export interface ProjectStorage {
   deleteProject(projectId: ProjectId): Promise<Result<void>>;
 }
 
-/** Placeholder boundary for Phase 5 AI features (Whisper, denoising, scene detection). */
+/** Platform-agnostic AI processing service (speech-to-text subtitles and translation). */
 export interface AIProcessingService {
   isAvailable(): Promise<Result<boolean>>;
+  checkCapabilities(): Promise<Result<AICapabilities>>;
+  generateSubtitles(
+    request: SubtitleGenerationRequest,
+    onProgress: (event: JobProgressEvent) => void,
+  ): Promise<Result<SubtitleGenerationResult>>;
+  cancelTask(jobId: JobId): Promise<Result<void>>;
 }
 
 /** Unified dependency-injection bundle provided by apps/desktop or apps/web at startup. */

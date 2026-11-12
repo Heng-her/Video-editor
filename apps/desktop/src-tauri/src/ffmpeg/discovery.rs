@@ -34,6 +34,7 @@ pub struct FFmpegCapabilities {
     pub available_video_encoders: Vec<String>,
     pub has_libass: bool,
     pub has_khmer_font_support: bool,
+    pub has_rnnoise_model: bool,
     pub issues: Vec<String>,
 }
 
@@ -83,6 +84,20 @@ pub fn discover_fonts_dir(resource_dir: Option<&Path>) -> Option<PathBuf> {
         .find(|dir| dir.join("NotoSansKhmer-Regular.ttf").is_file())
 }
 
+/// Locates the bundled `models/bd.rnnn` RNNoise weight file for FFmpeg `arnndn`.
+pub fn discover_rnnoise_model_path(resource_dir: Option<&Path>) -> Option<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Some(res) = resource_dir {
+        candidates.push(res.join("models").join("bd.rnnn"));
+    }
+    candidates.push(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../resources/models/bd.rnnn"),
+    );
+
+    candidates.into_iter().find(|path| path.is_file())
+}
+
 /// Probes available binaries, encoders (with 1-frame hardware verification), `libass`, and Khmer font readiness.
 pub async fn probe_capabilities(
     resource_dir: Option<&Path>,
@@ -107,6 +122,11 @@ pub async fn probe_capabilities(
         issues.push("Bundled NotoSansKhmer-Regular.ttf font was not found.".into());
     }
 
+    let has_rnnoise_model = discover_rnnoise_model_path(resource_dir).is_some();
+    if !has_rnnoise_model {
+        issues.push("Bundled RNNoise neural model (bd.rnnn) was not found.".into());
+    }
+
     let Some(ffmpeg) = ffmpeg_bin else {
         return FFmpegCapabilities {
             ffmpeg_available,
@@ -115,6 +135,7 @@ pub async fn probe_capabilities(
             available_video_encoders: Vec::new(),
             has_libass: false,
             has_khmer_font_support: false,
+            has_rnnoise_model,
             issues,
         };
     };
@@ -137,6 +158,9 @@ pub async fn probe_capabilities(
 
     let mut available_video_encoders = software_encoders;
     for hw_encoder in hardware_candidates {
+        if !is_hardware_encoder_for_host(&hw_encoder) {
+            continue;
+        }
         match smoke_test_encoder(&ffmpeg, &hw_encoder).await {
             Ok(()) => available_video_encoders.push(hw_encoder),
             Err(reason) => issues.push(format!(
@@ -164,6 +188,7 @@ pub async fn probe_capabilities(
         available_video_encoders,
         has_libass,
         has_khmer_font_support: has_libass && has_khmer_fonts,
+        has_rnnoise_model,
         issues,
     }
 }
@@ -298,6 +323,19 @@ pub fn parse_video_encoders(stdout: &str) -> (Vec<String>, Vec<String>) {
     (software, hardware)
 }
 
+/// Filters compiled FFmpeg hardware encoder names to backends applicable on the host OS.
+fn is_hardware_encoder_for_host(encoder: &str) -> bool {
+    match encoder {
+        "h264_vaapi" => cfg!(target_os = "linux"),
+        "h264_videotoolbox" => cfg!(target_os = "macos"),
+        "h264_amf" => cfg!(target_os = "windows"),
+        "h264_nvenc" | "hevc_nvenc" | "h264_qsv" => {
+            cfg!(any(target_os = "windows", target_os = "linux"))
+        }
+        _ => true,
+    }
+}
+
 /// Checks whether the `ass` (`libass`) filter is available in `ffmpeg -filters`.
 pub fn parse_has_libass(stdout: &str) -> bool {
     stdout.lines().any(|line| {
@@ -347,6 +385,7 @@ mod tests {
         );
         assert!(caps.has_libass, "libass filter must be enabled");
         assert!(caps.has_khmer_font_support, "NotoSansKhmer font must be detected");
+        assert!(caps.has_rnnoise_model, "Bundled RNNoise bd.rnnn model must be detected");
     }
 }
 

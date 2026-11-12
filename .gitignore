@@ -18,6 +18,12 @@ apps/desktop/src-tauri/target/
 .videoforge-cache/
 *.vfproj.autosave.json
 
+# Python AI service
+apps/ai-service/.venv/
+**/__pycache__/
+*.pyc
+*.pyo
+
 # Environment & OS
 .env
 .env.*
